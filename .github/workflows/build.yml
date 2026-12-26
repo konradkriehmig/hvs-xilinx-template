@@ -1,4 +1,4 @@
-# Builds jtag69/jtag69.bit with the open-source openXC7 toolchain.
+# Builds circuit.bit with the open-source openXC7 toolchain.
 # The first run builds the toolchain and the XC7K70T chip database (can take
 # 1-2 hours); later runs reuse the cache and take a few minutes.
 # The finished .bit is under Actions -> the run -> Artifacts.
