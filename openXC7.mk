@@ -1,10 +1,6 @@
 NEXTPNR_XILINX_DIR ?= /snap/openxc7/current/opt/nextpnr-xilinx
 PRJXRAY_DB_DIR ?= ${NEXTPNR_XILINX_DIR}/external/prjxray-db
 
-# The engine's chip database generator and assembler.  Both are part of the
-# openXC7/nextpnr toolchain; the archived nextpnr-xilinx line (0.9.x) has
-# neither, and a prefix from it otherwise fails here with a bare `python3: can't
-# open file` or `fpga-as: command not found`.
 XILINX_GEN = ${NEXTPNR_XILINX_DIR}/share/nextpnr/himbaechel/uarch/xilinx/gen/xilinx_gen.py
 BBASM = ${NEXTPNR_XILINX_DIR}/bin/bbasm
 
@@ -20,19 +16,8 @@ TOP ?= ${PROJECT}
 TOP_MODULE ?= ${TOP}
 TOP_VERILOG ?= ${TOP}.v
 
-PNR_DEBUG ?= # --verbose --debug
+PNR_DEBUG ?=
 
-# Extra fpga-as options, like PNR_ARGS for nextpnr. For a design that boots from
-# SPI flash, the bitstream can tell the device to read the rest of the flash
-# faster, as Vivado's BITSTREAM.CONFIG.* properties do:
-#   --spi_buswidth=1|2|4  SPI_BUSWIDTH: x2/x4 reads after the bitstream start
-#   --spi_32bit_addr      SPI_32BIT_ADDR: 4-byte addresses, for flash > 16 MB
-#   --configrate=MHZ      CONFIGRATE: master CCLK rate, one of 3, 6, 9, 12, 16,
-#                         22, 26, 33, 40, 50 or 66 MHz (default 3)
-# e.g. FPGA_AS_ARGS = --spi_buswidth=4 --configrate=33 in a project Makefile.
-# Check that the board's flash supports the bus width and clock rate first.
-# Such a bitstream still loads over JTAG. The options need fpga-as from
-# fpga-assembler a0f32fad or later.
 FPGA_AS_ARGS ?=
 
 BOARD ?= UNKNOWN
@@ -40,16 +25,6 @@ JTAG_LINK ?= --board ${BOARD}
 
 XDC ?= ${PROJECT}.xdc
 
-# fpga-as writes its target through a shell redirection, so a failure part-way
-# leaves a truncated .bit that is NEWER than its prerequisite. The next make then
-# skips regenerating it, and a truncated bitstream flashes, reports done 1, and
-# the board does nothing -- done 1 means configuration completed, not that the
-# design works. A CI matrix that checks only "was a .bit produced" reports green
-# on exactly this.
-#
-# .DELETE_ON_ERROR makes make remove a target whose recipe failed, so the next
-# run rebuilds it instead of building on top of the wreckage. It covers .fasm,
-# .json and .bit as well, at no cost when nothing fails.
 .DELETE_ON_ERROR:
 
 .PHONY: all
@@ -62,15 +37,6 @@ program: ${PROJECT}.bit
 ${PROJECT}.json: ${TOP_VERILOG} ${ADDITIONAL_SOURCES}
 	yosys -p "synth_xilinx -flatten -abc9 ${SYNTH_OPTS} -arch xc7 -top ${TOP_MODULE}; write_json ${PROJECT}.json" $< ${ADDITIONAL_SOURCES}
 
-# The chip database only needs to be generated once
-# that is why we don't clean it with make clean.
-#
-# The engine generates a database per DIE, not per part, so derive the die
-# from PART with the same device class the parser uses -- including its
-# aliases: xc7a35t is served by the xc7a50t database and xc7z007s by
-# xc7z010's.  CI pre-builds the databases and points CHIPDB at that
-# directory, so this rule never fires there; in a devshell CHIPDB is unset
-# and the database is built here on first use.
 ${CHIPDB}/${DBPART}.bin:
 	@test -f "${XILINX_GEN}" || { \
 	    printf '%s\n' \
@@ -109,12 +75,6 @@ ${CHIPDB}/${DBPART}.bin:
 ${PROJECT}.fasm: ${PROJECT}.json ${CHIPDB}/${DBPART}.bin ${XDC}
 	nextpnr-xilinx --chipdb ${CHIPDB}/${DBPART}.bin --xdc ${XDC} --json ${PROJECT}.json --fasm $@ ${PNR_ARGS} ${PNR_DEBUG}
 	
-# fpga-as assembles the FASM into the bitstream in one process, where
-# fasm2frames and xc7frames2bit needed two plus the .frames file between them.
-# Its frames match that pair's on the designs in this repo -- artix7, kintex7,
-# spartan7 and zynq7, compared frame by frame through its --dump_frames_file,
-# bar two words in each of two transceiver frames of
-# litex-sata-alientek-davincipro -- and it is 9x to 120x faster doing it.
 ${PROJECT}.bit: ${PROJECT}.fasm
 	@test -d "${PRJXRAY_DB_DIR}/${FAMILY}" || { \
 	    printf '%s\n' \

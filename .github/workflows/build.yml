@@ -1,8 +1,3 @@
-# Builds circuit.bit with the open-source openXC7 toolchain.
-# The first run builds the toolchain and the XC7K70T chip database (can take
-# 1-2 hours); later runs reuse the cache and take a few minutes.
-# The finished .bit is under Actions -> the run -> Artifacts.
-
 name: build
 
 on:
@@ -11,7 +6,6 @@ on:
   workflow_dispatch:
 
 env:
-  # Same toolchain revision as openXC7/demo-projects' own CI.
   TOOLCHAIN_NIX: github:openXC7/toolchain-nix/22327ebfb31d5fc93fd3b366c05657cb4d0d024d
 
 jobs:
